@@ -62,6 +62,7 @@ def render_deploy_email(
     detected_at: str,
     previous_commit_hash: Optional[str],
     branding: BrandingConfig,
+    environment_label: Optional[str] = None,
 ) -> tuple[str, str]:
     """Render the deploy notification email as an executive summary.
 
@@ -71,7 +72,7 @@ def render_deploy_email(
     template_path = _TEMPLATE_DIR / "deploy_notification.html"
     html = template_path.read_text(encoding="utf-8")
 
-    env_label = environment.capitalize()
+    env_label = environment_label or environment.capitalize()
     notify_tag = f"{_NOTIFY_PREFIX} " if _commit_requests_immediate_notify(commit_message) else ""
     subject = (
         f"{notify_tag}[{env_label}] {repo_alias} updated — {files_changed} files, "
@@ -85,6 +86,7 @@ def render_deploy_email(
         "repo_alias": _esc(repo_alias),
         "server_id": _esc(server_id),
         "environment": _esc(environment),
+        "environment_label": _esc(env_label),
         "commit_hash_short": _esc(commit_hash[:12]),
         "commit_message": _esc(commit_message or "(no message)"),
         "commit_author": _esc(commit_author or "unknown"),
@@ -115,6 +117,7 @@ def render_digest_email(
     environment: str,
     events: list[dict],
     branding: BrandingConfig,
+    environment_label: Optional[str] = None,
 ) -> tuple[str, str]:
     """Render a digest summary email for batched deploy events.
 
@@ -129,7 +132,7 @@ def render_digest_email(
     template_path = _TEMPLATE_DIR / "digest_notification.html"
     html = template_path.read_text(encoding="utf-8")
 
-    env_label = environment.capitalize()
+    env_label = environment_label or environment.capitalize()
     total_events = len(events)
     subject = (
         f"[Digest] [{env_label}] {server_alias} — {total_events} "
@@ -175,6 +178,7 @@ def render_digest_email(
         "server_alias": _esc(server_alias),
         "server_id": _esc(server_id),
         "environment": _esc(environment),
+        "environment_label": _esc(env_label),
         "total_events": str(total_events),
         "total_files": str(total_files),
         "total_commits": str(total_commits),

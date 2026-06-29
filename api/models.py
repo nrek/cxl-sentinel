@@ -64,6 +64,33 @@ class DigestState(Base):
     last_sent_at = Column(DateTime(timezone=True), nullable=False, default=_utcnow)
 
 
+class NotificationDelivery(Base):
+    __tablename__ = "notification_deliveries"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    notification_type = Column(String(32), nullable=False)  # immediate | digest
+    server_id = Column(String(128), nullable=False)
+    environment = Column(String(32), nullable=False)
+    repo_alias = Column(String(128), nullable=True)
+    subject = Column(String(512), nullable=False)
+    recipient_count = Column(Integer, nullable=False, default=0)
+    status = Column(String(16), nullable=False)  # sent | failed
+    provider = Column(String(16), nullable=False)  # smtp | sendgrid | none
+    provider_message_id = Column(String(256), nullable=True)
+    error_message = Column(Text, nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=_utcnow)
+
+    __table_args__ = (
+        CheckConstraint(
+            "notification_type IN ('immediate', 'digest')",
+            name="ck_notification_type",
+        ),
+        CheckConstraint("status IN ('sent', 'failed')", name="ck_delivery_status"),
+        Index("idx_delivery_created", "created_at"),
+        Index("idx_delivery_server", "server_id"),
+    )
+
+
 class ApiToken(Base):
     __tablename__ = "api_tokens"
 

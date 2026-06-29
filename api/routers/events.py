@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from api.auth import require_role
 from api.database import get_session
+from api.diagnostics import DiagnosticOperation, DiagnosticReason, log_diagnostic
 from api.models import DeployEvent
 from api.notifications.dispatcher import dispatch_immediate_notification
 from api.notifications.renderer import _commit_requests_immediate_notify
@@ -57,6 +58,15 @@ async def create_event(
         session.refresh(event)
     except IntegrityError:
         session.rollback()
+        log_diagnostic(
+            DiagnosticOperation.EVENT_INGEST,
+            "skipped",
+            DiagnosticReason.DUPLICATE_EVENT,
+            server_id=payload.server_id,
+            environment=payload.environment,
+            repo_alias=payload.repo_alias,
+            commit_hash=payload.commit_hash[:12],
+        )
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Deploy event already recorded (duplicate server_id + repo_alias + commit_hash)",
@@ -65,6 +75,17 @@ async def create_event(
     logger.info(
         "Recorded deploy: %s/%s@%s on %s",
         payload.repo_alias, payload.commit_hash[:12], payload.environment, payload.server_id,
+    )
+
+    log_diagnostic(
+        DiagnosticOperation.EVENT_INGEST,
+        "success",
+        DiagnosticReason.NOTIFY_IMMEDIATE if is_notify else None,
+        server_id=payload.server_id,
+        environment=payload.environment,
+        repo_alias=payload.repo_alias,
+        commit_hash=payload.commit_hash[:12],
+        notify_immediate=is_notify,
     )
 
     if is_notify:

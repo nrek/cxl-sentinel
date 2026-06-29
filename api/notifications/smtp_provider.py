@@ -11,6 +11,7 @@ from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 
 from api.config import SmtpConfig
+from api.notifications.send_result import EmailSendResult
 
 logger = logging.getLogger("sentinel.notifications.smtp")
 
@@ -21,13 +22,14 @@ def send_email(
     subject: str,
     html_body: str,
     *,
+    plain_text: str | None = None,
     use_bcc: bool = True,
     to_address: str = "",
-) -> bool:
-    """Send an HTML email via SMTP."""
+) -> EmailSendResult:
+    """Send a multipart HTML + plain email via SMTP."""
     if not recipients:
         logger.debug("No recipients, skipping SMTP send")
-        return True
+        return EmailSendResult(success=True, provider="smtp")
 
     msg = MIMEMultipart("alternative")
     msg["Subject"] = subject
@@ -41,8 +43,8 @@ def send_email(
         msg["To"] = ", ".join(recipients)
         envelope_recipients = list(recipients)
 
-    plain_text = _html_to_plain_fallback(subject)
-    msg.attach(MIMEText(plain_text, "plain", "utf-8"))
+    text_part = plain_text if plain_text is not None else _html_to_plain_fallback(subject)
+    msg.attach(MIMEText(text_part, "plain", "utf-8"))
     msg.attach(MIMEText(html_body, "html", "utf-8"))
 
     try:
@@ -61,16 +63,16 @@ def send_email(
         server.quit()
 
         logger.info("Email sent via SMTP to %d recipient(s): %s", len(recipients), subject)
-        return True
+        return EmailSendResult(success=True, provider="smtp")
 
     except smtplib.SMTPException as e:
         logger.error("SMTP send failed: %s", e)
-        return False
+        return EmailSendResult(success=False, provider="smtp", error_message=str(e))
     except OSError as e:
         logger.error("SMTP connection error: %s", e)
-        return False
+        return EmailSendResult(success=False, provider="smtp", error_message=str(e))
 
 
 def _html_to_plain_fallback(subject: str) -> str:
-    """Minimal plain-text fallback for email clients that don't render HTML."""
+    """Minimal plain-text fallback when no body was supplied."""
     return f"{subject}\n\nView this email in an HTML-capable client for full details."

@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 
 from api.config import NotificationsConfig, ServerNotificationRule
 from api.database import get_session
+from api.diagnostics import DiagnosticOperation, DiagnosticReason, log_diagnostic
 from api.models import DeployEvent, DigestState
 from api.notifications.dispatcher import dispatch_digest
 
@@ -126,6 +127,13 @@ def process_digest_tick(notifications: NotificationsConfig) -> int:
                 if not events:
                     state.last_sent_at = now
                     session.commit()
+                    log_diagnostic(
+                        DiagnosticOperation.DIGEST_TICK,
+                        "skipped",
+                        DiagnosticReason.DIGEST_EMPTY,
+                        server_id=rule.server_id,
+                        environment=env,
+                    )
                     continue
 
                 event_dicts = [_event_to_dict(ev) for ev in events]
@@ -147,6 +155,14 @@ def process_digest_tick(notifications: NotificationsConfig) -> int:
                     )
                 else:
                     logger.warning("Digest send failed for %s/%s", rule.server_id, env)
+                    log_diagnostic(
+                        DiagnosticOperation.DIGEST_TICK,
+                        "failed",
+                        DiagnosticReason.SEND_FAILED,
+                        server_id=rule.server_id,
+                        environment=env,
+                        event_count=len(events),
+                    )
 
     except Exception:
         logger.exception("Error during digest tick")

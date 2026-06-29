@@ -59,6 +59,13 @@ notifications:
   use_bcc: true
   to_address: ""                # e.g. "notifications@example.com"
 
+  # --- Environment display labels ---
+  # Used in email subjects and bodies instead of raw slugs (production, staging).
+  environment_labels:
+    production: "Production"
+    staging: "Staging"
+  # Example: production: "Production EU"
+
   # --- Notification Rules ---
   # Each rule maps a server_id (or "*" wildcard) to recipients with a digest schedule.
   # `send_schedule` controls how often digest emails are sent (10m, 6h, 1d, 7d).
@@ -84,6 +91,12 @@ notifications:
   #     send_schedule: "1d"
   #     recipients:
   #       - "team@example.com"
+  #     # Optional per-rule template overrides ({{variable}} substitution):
+  #     subject_template: "[{{environment_label}}] {{repo_alias}} deploy — {{commit_hash_short}}"
+  #     body_template: |
+  #       {{project_name}} updated on {{environment_label}}.
+  #       {{commit_count}} commits, {{files_changed}} files changed.
+  #       Latest: {{commit_message}}
   #
   #   # Staging-only alerts, every 10 minutes
   #   - server_id: "*"

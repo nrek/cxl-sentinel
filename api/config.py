@@ -65,6 +65,8 @@ class ServerNotificationRule:
     send_schedule: str = "6h"  # digest cadence: 10m, 6h, 1d, 7d
     send_schedule_seconds: int = 21600  # parsed from send_schedule
     recipients: list[str] = field(default_factory=list)
+    subject_template: str = ""  # optional {{variable}} override; first matching rule wins (immediate)
+    body_template: str = ""  # optional plain body override wrapped as minimal HTML
 
 
 @dataclass
@@ -73,6 +75,7 @@ class NotificationsConfig:
     sendgrid: SendGridConfig = field(default_factory=SendGridConfig)
     branding: BrandingConfig = field(default_factory=BrandingConfig)
     rules: list[ServerNotificationRule] = field(default_factory=list)
+    environment_labels: dict[str, str] = field(default_factory=dict)  # e.g. production: "Production EU"
     use_bcc: bool = True  # True = recipients in BCC, To: is to_address; False = recipients in To: directly
     to_address: str = ""  # visible To: header when use_bcc is True; defaults to from_address if blank
 
@@ -167,6 +170,13 @@ def _parse_notifications(raw: dict) -> NotificationsConfig:
         footer_text=str(branding_raw.get("footer_text", "")),
     )
 
+    env_labels_raw = raw.get("environment_labels", {}) or {}
+    environment_labels = {
+        str(key): str(value)
+        for key, value in env_labels_raw.items()
+        if str(key).strip()
+    }
+
     rules = []
     for r in raw.get("rules", []):
         schedule_raw = str(r.get("send_schedule", "6h"))
@@ -177,10 +187,13 @@ def _parse_notifications(raw: dict) -> NotificationsConfig:
             send_schedule=schedule_raw,
             send_schedule_seconds=parse_duration(schedule_raw),
             recipients=[str(e) for e in r.get("recipients", [])],
+            subject_template=str(r.get("subject_template", "") or ""),
+            body_template=str(r.get("body_template", "") or ""),
         ))
 
     return NotificationsConfig(
         smtp=smtp, sendgrid=sendgrid, branding=branding, rules=rules,
+        environment_labels=environment_labels,
         use_bcc=bool(raw.get("use_bcc", True)),
         to_address=str(raw.get("to_address", "")),
     )

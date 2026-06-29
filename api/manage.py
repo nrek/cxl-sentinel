@@ -1,11 +1,12 @@
 """CLI management tool for the Sentinel API.
 
 Commands:
-    init-db       Create all database tables (clean slate: drops existing tables first)
-    create-token  Generate a new API token
-    list-tokens   Show all registered tokens
-    revoke-token  Deactivate a token by name
-    test-email    Dry-run or send a sample deploy notification HTML email
+    init-db           Create all database tables (clean slate: drops existing tables first)
+    create-token      Generate a new API token
+    list-tokens       Show all registered tokens
+    revoke-token      Deactivate a token by name
+    test-email        Dry-run or send a sample deploy notification HTML email
+    list-deliveries   Show recent notification send outcomes (sent/failed)
 """
 
 import argparse
@@ -18,7 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from api.auth import generate_token, hash_token
 from api.config import load_api_config
 from api.database import init_engine, get_engine, get_session
-from api.models import ApiToken, Base
+from api.models import ApiToken, Base, NotificationDelivery
 from api.notifications import sendgrid_provider, smtp_provider
 from api.notifications.renderer import render_deploy_email
 
@@ -185,21 +186,60 @@ def cmd_test_email(args):
 
     recipients = [args.to.strip()]
     if n.sendgrid.enabled:
-        ok = sendgrid_provider.send_email(
+        result = sendgrid_provider.send_email(
             n.sendgrid, recipients, subject, html_body,
             use_bcc=n.use_bcc, to_address=n.to_address,
         )
     else:
-        ok = smtp_provider.send_email(
+        result = smtp_provider.send_email(
             n.smtp, recipients, subject, html_body,
             use_bcc=n.use_bcc, to_address=n.to_address,
         )
 
-    if ok:
+    if result.success:
         print(f"Test email sent to {args.to}")
     else:
         print("Send failed — check API logs and SMTP/SendGrid settings.", file=sys.stderr)
         sys.exit(1)
+
+
+def cmd_list_deliveries(args):
+    config = load_api_config(_get_config_path())
+    init_engine(config.database_url)
+    engine = get_engine()
+    Base.metadata.create_all(bind=engine)
+
+    session_gen = get_session()
+    session = next(session_gen)
+    try:
+        query = session.query(NotificationDelivery).order_by(
+            NotificationDelivery.created_at.desc()
+        )
+        if args.status:
+            query = query.filter(NotificationDelivery.status == args.status)
+        rows = query.limit(args.limit).all()
+        if not rows:
+            print("No notification deliveries recorded")
+            return
+
+        print(
+            f"{'ID':<6} {'Type':<10} {'Status':<8} {'Provider':<10} "
+            f"{'Server':<16} {'Env':<12} {'Recipients':<12} Subject"
+        )
+        print("-" * 120)
+        for row in rows:
+            subject = (row.subject or "")[:48]
+            print(
+                f"{row.id:<6} {row.notification_type:<10} {row.status:<8} "
+                f"{row.provider:<10} {row.server_id:<16} {row.environment:<12} "
+                f"{row.recipient_count:<12} {subject}"
+            )
+            if row.provider_message_id:
+                print(f"       message_id={row.provider_message_id}")
+            if row.error_message:
+                print(f"       error={row.error_message[:200]}")
+    finally:
+        session.close()
 
 
 def main():
@@ -256,6 +296,22 @@ def main():
         help="Sample detected_at line",
     )
 
+    deliveries_parser = subparsers.add_parser(
+        "list-deliveries",
+        help="Show recent notification send outcomes (sent/failed)",
+    )
+    deliveries_parser.add_argument(
+        "--limit",
+        type=int,
+        default=20,
+        help="Max rows to show (default: 20)",
+    )
+    deliveries_parser.add_argument(
+        "--status",
+        choices=["sent", "failed"],
+        help="Filter by delivery status",
+    )
+
     args = parser.parse_args()
 
     commands = {
@@ -264,6 +320,7 @@ def main():
         "list-tokens": cmd_list_tokens,
         "revoke-token": cmd_revoke_token,
         "test-email": cmd_test_email,
+        "list-deliveries": cmd_list_deliveries,
     }
 
     try:

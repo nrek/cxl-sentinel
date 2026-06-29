@@ -28,6 +28,8 @@ Thumbs.db
 !api/config.yaml.example
 !api/example.config.yaml
 *.db
+*.db-shm
+*.db-wal
 *.sqlite3
 state.json
 queue.json

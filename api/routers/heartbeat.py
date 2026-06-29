@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from api.auth import require_role
 from api.database import get_session
+from api.diagnostics import DiagnosticOperation, DiagnosticReason, log_diagnostic
 from api.models import ServerHeartbeat
 from api.schemas import HeartbeatCreate, HeartbeatResponse
 
@@ -57,4 +58,12 @@ async def receive_heartbeat(
         raise
 
     logger.debug("Heartbeat from %s (v%s)", payload.server_id, payload.agent_version)
+    log_diagnostic(
+        DiagnosticOperation.HEARTBEAT,
+        "success",
+        DiagnosticReason.HEARTBEAT_OK,
+        server_id=payload.server_id,
+        environment=payload.environment,
+        agent_version=payload.agent_version,
+    )
     return HeartbeatResponse(status="ok", server_time=now)

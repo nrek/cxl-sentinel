@@ -11,6 +11,7 @@ import logging
 import requests
 
 from api.config import SendGridConfig
+from api.notifications.send_result import EmailSendResult
 
 logger = logging.getLogger("sentinel.notifications.sendgrid")
 
@@ -23,13 +24,14 @@ def send_email(
     subject: str,
     html_body: str,
     *,
+    plain_text: str | None = None,
     use_bcc: bool = True,
     to_address: str = "",
-) -> bool:
-    """Send an HTML email via SendGrid."""
+) -> EmailSendResult:
+    """Send a multipart HTML + plain email via SendGrid."""
     if not recipients:
         logger.debug("No recipients, skipping SendGrid send")
-        return True
+        return EmailSendResult(success=True, provider="sendgrid")
 
     visible_to = to_address or config.from_address
 
@@ -45,6 +47,7 @@ def send_email(
             "subject": subject,
         }
 
+    text_value = plain_text if plain_text is not None else subject
     payload = {
         "personalizations": [personalization],
         "from": {
@@ -52,10 +55,8 @@ def send_email(
             "name": config.from_name,
         },
         "content": [
-            {
-                "type": "text/html",
-                "value": html_body,
-            }
+            {"type": "text/plain", "value": text_value},
+            {"type": "text/html", "value": html_body},
         ],
     }
 
@@ -70,17 +71,21 @@ def send_email(
         )
 
         if resp.status_code in (200, 201, 202):
+            message_id = resp.headers.get("X-Message-Id") or resp.headers.get("X-Message-ID")
             logger.info(
                 "Email sent via SendGrid to %d recipient(s): %s",
                 len(recipients), subject,
             )
-            return True
+            return EmailSendResult(
+                success=True,
+                provider="sendgrid",
+                provider_message_id=message_id,
+            )
 
-        logger.error(
-            "SendGrid API returned %d: %s", resp.status_code, resp.text[:300],
-        )
-        return False
+        error = f"SendGrid API returned {resp.status_code}: {resp.text[:300]}"
+        logger.error(error)
+        return EmailSendResult(success=False, provider="sendgrid", error_message=error)
 
     except requests.RequestException as e:
         logger.error("SendGrid request failed: %s", e)
-        return False
+        return EmailSendResult(success=False, provider="sendgrid", error_message=str(e))
