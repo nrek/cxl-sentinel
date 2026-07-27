@@ -13,6 +13,7 @@ from api.diagnostics import DiagnosticOperation, DiagnosticReason, log_diagnosti
 from api.notifications.delivery_log import record_delivery
 from api.notifications.labels import resolve_environment_display_label
 from api.notifications.plain_text import render_deploy_plain_text, render_digest_plain_text
+from api.notifications.redact import redact_sensitive_json, redact_sensitive_mapping
 from api.notifications.renderer import render_deploy_email, render_digest_email
 from api.notifications.send_result import EmailSendResult
 from api.notifications.template_strings import render_template_string, wrap_body_template_html
@@ -67,7 +68,7 @@ def dispatch_immediate_notification(
 
     rule = _find_matching_rule(config.rules, server_id, environment)
     env_label = resolve_environment_display_label(environment, config.environment_labels)
-    variables = _deploy_template_variables(
+    variables = redact_sensitive_mapping(_deploy_template_variables(
         repo_alias=repo_alias,
         server_id=server_id,
         environment=environment,
@@ -81,7 +82,7 @@ def dispatch_immediate_notification(
         branch=branch,
         detected_at=detected_at,
         server_alias=(rule.server_alias if rule and rule.server_alias else server_id),
-    )
+    ))
 
     try:
         subject, html_body = _render_immediate_email(
@@ -151,11 +152,12 @@ def dispatch_digest(
 
     server_alias = rule.server_alias or rule.server_id
     env_label = resolve_environment_display_label(environment, config.environment_labels)
-    total_events = len(events)
-    total_files = sum(ev.get("files_changed", 0) for ev in events)
-    total_commits = sum(ev.get("commit_count", 1) for ev in events)
+    safe_events = [redact_sensitive_json(ev) if isinstance(ev, dict) else ev for ev in events]
+    total_events = len(safe_events)
+    total_files = sum(ev.get("files_changed", 0) for ev in safe_events if isinstance(ev, dict))
+    total_commits = sum(ev.get("commit_count", 1) for ev in safe_events if isinstance(ev, dict))
 
-    variables = {
+    variables = redact_sensitive_mapping({
         "server_alias": server_alias,
         "server_id": rule.server_id,
         "environment": environment,
@@ -163,7 +165,7 @@ def dispatch_digest(
         "total_events": str(total_events),
         "total_files": str(total_files),
         "total_commits": str(total_commits),
-    }
+    })
 
     try:
         subject, html_body = _render_digest_email(
@@ -174,13 +176,13 @@ def dispatch_digest(
             server_id=rule.server_id,
             environment=environment,
             environment_label=env_label,
-            events=events,
+            events=safe_events,
         )
         plain_text = render_digest_plain_text(
             server_alias=server_alias,
             server_id=rule.server_id,
             environment_label=env_label,
-            events=events,
+            events=safe_events,
         )
     except Exception:
         logger.exception("Failed to render digest email for %s/%s", rule.server_id, environment)

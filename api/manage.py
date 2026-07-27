@@ -7,6 +7,8 @@ Commands:
     revoke-token      Deactivate a token by name
     test-email        Dry-run or send a sample deploy notification HTML email
     list-deliveries   Show recent notification send outcomes (sent/failed)
+    print-install     Print agent.yaml + curl example for a new agent token
+    doctor            Validate config, DB reachability, and notification setup
 """
 
 import argparse
@@ -18,7 +20,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from api.auth import generate_token, hash_token
 from api.config import load_api_config
+from api.config_validate import run_doctor
 from api.database import init_engine, get_engine, get_session
+from api.install_snippets import build_install_snippets
 from api.models import ApiToken, Base, NotificationDelivery
 from api.notifications import sendgrid_provider, smtp_provider
 from api.notifications.renderer import render_deploy_email
@@ -91,6 +95,13 @@ def cmd_create_token(args):
         print(f"Token created for '{args.name}' (role: {args.role})")
         print(f"Token: {plaintext}")
         print("Store this token securely -- it cannot be retrieved again.")
+        if args.role == "agent":
+            print(
+                "Tip: print an agent.yaml snippet with:\n"
+                f"  python api/manage.py print-install --token {plaintext} "
+                f"--api-url https://sentinel.example.com/api/v1 "
+                f"--repo-alias my-app --environment production --server-id {args.name}"
+            )
     finally:
         session.close()
 
@@ -242,6 +253,35 @@ def cmd_list_deliveries(args):
         session.close()
 
 
+def cmd_print_install(args):
+    snippets = build_install_snippets(
+        api_url=args.api_url,
+        token=args.token,
+        repo_alias=args.repo_alias,
+        environment=args.environment,
+        server_id=args.server_id,
+        repo_path=args.repo_path,
+        branch=args.branch,
+    )
+    print("# Suggested agent.yaml")
+    print(snippets["agent_yaml"])
+    print("# Curl smoke test (POST /events)")
+    print(snippets["curl_example"])
+
+
+def cmd_doctor(args):
+    config = load_api_config(_get_config_path())
+    report = run_doctor(config, check_db=not args.skip_db)
+    for check in report.checks:
+        mark = {"ok": "OK", "warning": "WARN", "error": "FAIL"}[check.level]
+        print(f"[{mark:<4}] {check.name}: {check.message}")
+    if report.ok:
+        print("Doctor: configuration looks usable.")
+        return
+    print("Doctor: fix FAIL items above before relying on email delivery.", file=sys.stderr)
+    sys.exit(1)
+
+
 def main():
     parser = argparse.ArgumentParser(description="CXL Sentinel API Management")
     subparsers = parser.add_subparsers(dest="command", required=True)
@@ -312,6 +352,33 @@ def main():
         help="Filter by delivery status",
     )
 
+    install_parser = subparsers.add_parser(
+        "print-install",
+        help="Print agent.yaml + curl example for onboarding a monitored host",
+    )
+    install_parser.add_argument("--api-url", required=True, help="Central API base, e.g. https://host/api/v1")
+    install_parser.add_argument("--token", required=True, help="Agent bearer token (plaintext)")
+    install_parser.add_argument("--repo-alias", required=True, dest="repo_alias", help="Primary repo alias")
+    install_parser.add_argument(
+        "--environment",
+        choices=["production", "staging"],
+        default="production",
+        help="Agent environment",
+    )
+    install_parser.add_argument("--server-id", dest="server_id", help="server_id (default derived from environment)")
+    install_parser.add_argument("--repo-path", default="/var/www/my-app", dest="repo_path", help="Absolute path to repo")
+    install_parser.add_argument("--branch", default="main", help="Tracked branch")
+
+    doctor_parser = subparsers.add_parser(
+        "doctor",
+        help="Validate config.yaml, database reachability, and notification setup",
+    )
+    doctor_parser.add_argument(
+        "--skip-db",
+        action="store_true",
+        help="Skip database connectivity check",
+    )
+
     args = parser.parse_args()
 
     commands = {
@@ -321,6 +388,8 @@ def main():
         "revoke-token": cmd_revoke_token,
         "test-email": cmd_test_email,
         "list-deliveries": cmd_list_deliveries,
+        "print-install": cmd_print_install,
+        "doctor": cmd_doctor,
     }
 
     try:

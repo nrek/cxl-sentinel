@@ -2,7 +2,7 @@
 Description=CXL Sentinel Deploy Agent
 After=network-online.target
 Wants=network-online.target
-Documentation=https://github.com/craftxlogic/cxl-sentinel
+Documentation=https://github.com/nrek/cxl-sentinel
 
 [Service]
 Type=simple

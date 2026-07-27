@@ -77,5 +77,19 @@ class HealthResponse(BaseModel):
     version: str
 
 
+class HealthCheckItem(BaseModel):
+    name: str
+    ok: bool
+    level: str
+    message: str
+
+
+class HealthChecksResponse(BaseModel):
+    status: str
+    version: str
+    ok: bool
+    checks: list[HealthCheckItem] = Field(default_factory=list)
+
+
 class ErrorResponse(BaseModel):
     detail: str

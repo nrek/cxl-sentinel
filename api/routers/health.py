@@ -1,10 +1,16 @@
-"""Health check endpoint -- no authentication required."""
+"""Health check endpoints.
+
+Unauthenticated ``GET /health`` stays shallow (liveness).
+Authenticated ``GET /health/checks`` (admin/readonly) reports DB + notification readiness.
+"""
 
 from pathlib import Path
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends, Request
 
-from api.schemas import HealthResponse
+from api.auth import require_role
+from api.config_validate import health_checks_payload
+from api.schemas import HealthChecksResponse, HealthResponse
 
 router = APIRouter()
 
@@ -21,3 +27,14 @@ def _get_version() -> str:
 @router.get("/health", response_model=HealthResponse)
 async def health_check():
     return HealthResponse(status="healthy", version=_get_version())
+
+
+@router.get(
+    "/health/checks",
+    response_model=HealthChecksResponse,
+    dependencies=[Depends(require_role("admin", "readonly"))],
+)
+async def health_checks(request: Request):
+    config = getattr(request.app.state, "config", None)
+    payload = health_checks_payload(config, version=_get_version())
+    return HealthChecksResponse(**payload)

@@ -34,6 +34,13 @@ nano api/config.yaml                        # set DB path, SMTP/SendGrid, rules
 python api/manage.py init-db
 python api/manage.py create-token --name "admin" --role admin
 python api/manage.py create-token --name "prod-web-01" --role agent
+python api/manage.py doctor
+python api/manage.py print-install \
+  --api-url https://sentinel.example.com/api/v1 \
+  --token "<agent-token-from-create-token>" \
+  --repo-alias front-end \
+  --environment production \
+  --server-id prod-web-01
 
 uvicorn api.main:app --host 0.0.0.0 --port 8400
 ```
@@ -126,7 +133,10 @@ All endpoints except `/health` require `Authorization: Bearer <token>`.
 | `POST` | `/api/v1/heartbeat` | agent | Agent liveness heartbeat |
 | `GET`  | `/api/v1/events` | admin, readonly | Query deploy events |
 | `GET`  | `/api/v1/servers` | admin, readonly | List servers + heartbeat status |
-| `GET`  | `/api/v1/health` | *none* | Health check |
+| `GET`  | `/api/v1/health` | *none* | Liveness (version only) |
+| `GET`  | `/api/v1/health/checks` | admin, readonly | DB + notification readiness |
+
+Ops CLI (no UI): `python api/manage.py doctor` and `print-install` — see Quick Start.
 
 ---
 
@@ -152,6 +162,7 @@ notifications:
 ```bash
 python api/manage.py test-email --dry-run                    # print HTML only
 python api/manage.py test-email --to you@example.com         # send one test
+python api/manage.py doctor                                  # validate providers + rules + DB
 ```
 
 ### Welcome email
@@ -202,9 +213,21 @@ Automate this with a git `post-merge` hook — see `agent/hooks/post-merge-notif
 
 ### Central API as a systemd service
 
+Packaged unit: [`deploy/systemd/sentinel-api.service`](deploy/systemd/sentinel-api.service) (see [`deploy/README.md`](deploy/README.md)).
+
+```bash
+sudo cp deploy/systemd/sentinel-api.service /etc/systemd/system/
+# Edit paths if your checkout is not /var/www/cxl-sentinel
+sudo systemctl daemon-reload
+sudo systemctl enable --now sentinel-api
+curl -fsS http://127.0.0.1:8400/api/v1/health
+```
+
+Equivalent unit contents:
+
 ```ini
 [Unit]
-Description=CXL Sentinel API
+Description=CXL Sentinel OSS API (standalone self-host)
 After=network-online.target
 
 [Service]
@@ -217,10 +240,6 @@ Environment=SENTINEL_CONFIG=/var/www/cxl-sentinel/api/config.yaml
 
 [Install]
 WantedBy=multi-user.target
-```
-
-```bash
-sudo systemctl daemon-reload && sudo systemctl enable --now sentinel-api
 ```
 
 Place behind a reverse proxy (Nginx, Caddy) with TLS for production.
@@ -317,19 +336,25 @@ cxl-sentinel/
 │   ├── schemas.py              # Pydantic schemas
 │   ├── database.py             # DB engine + sessions
 │   ├── digest_scheduler.py     # background digest task
-│   ├── manage.py               # CLI: init-db, create-token, test-email
+│   ├── manage.py               # CLI: init-db, tokens, test-email, doctor, print-install
+│   ├── config_validate.py      # doctor / deep health checks
+│   ├── install_snippets.py     # agent.yaml + curl onboarding helpers
 │   ├── send_welcome.py         # send welcome email to all recipients
-│   ├── migrate_config.py       # migrate old config format to current
 │   ├── simulate_central_flow.py
 │   ├── routers/                # events, heartbeat, servers, health
 │   ├── notifications/
 │   │   ├── dispatcher.py       # rule matching + send routing
 │   │   ├── renderer.py         # HTML template engine
+│   │   ├── redact.py           # strip secrets from template/event maps
 │   │   ├── smtp_provider.py
 │   │   ├── sendgrid_provider.py
 │   │   └── templates/          # deploy + digest HTML emails
 │   ├── config.yaml.example
 │   └── requirements.txt
+├── deploy/
+│   ├── README.md
+│   └── systemd/
+│       └── sentinel-api.service
 └── tests/
 ```
 

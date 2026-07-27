@@ -52,7 +52,7 @@ We will acknowledge receipt within 48 hours and aim to provide a fix or mitigati
 
 ### Rate Limiting
 
-- The API enforces per-token rate limits to prevent abuse (default: 100 requests/minute).
+- Per-token rate limiting is **not implemented** in the current OSS API. Put the API behind a reverse proxy (Nginx/Apache/Caddy) or WAF rate limits in production. Planned as a contract hardening item (CXL-3435); do not assume in-app quotas today.
 
 ## Hardening Recommendations
 

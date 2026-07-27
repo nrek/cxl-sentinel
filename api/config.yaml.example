@@ -5,6 +5,8 @@ sentinel:
   port: 8400
   log_level: "INFO"
   log_file: "/var/log/sentinel/api.log"
+  # Ops: python api/manage.py doctor
+  #      python api/manage.py print-install --api-url … --token … --repo-alias …
 
 auth:
   # Tokens listed here are seeded into the database on `init-db`.

@@ -1,0 +1,20 @@
+[Unit]
+Description=CXL Sentinel OSS API (standalone self-host)
+Documentation=https://github.com/nrek/cxl-sentinel
+After=network-online.target
+
+[Service]
+Type=simple
+User=www-data
+Group=www-data
+WorkingDirectory=/var/www/cxl-sentinel
+Environment=SENTINEL_CONFIG=/var/www/cxl-sentinel/api/config.yaml
+ExecStart=/var/www/cxl-sentinel/.venv/bin/uvicorn api.main:app --host 127.0.0.1 --port 8400
+KillMode=control-group
+TimeoutStopSec=10
+SendSIGKILL=yes
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Optional
 
 from api.config import BrandingConfig
+from api.notifications.redact import redact_sensitive_json
 
 _TEMPLATE_DIR = Path(__file__).parent / "templates"
 
@@ -133,14 +134,19 @@ def render_digest_email(
     html = template_path.read_text(encoding="utf-8")
 
     env_label = environment_label or environment.capitalize()
-    total_events = len(events)
+    safe_events = [
+        redact_sensitive_json(ev) if isinstance(ev, dict) else ev for ev in events
+    ]
+    total_events = len(safe_events)
     subject = (
         f"[Digest] [{env_label}] {server_alias} — {total_events} "
         f"deploy{'s' if total_events != 1 else ''} since last digest"
     )
 
     event_rows_html = ""
-    for ev in events:
+    for ev in safe_events:
+        if not isinstance(ev, dict):
+            continue
         already = ev.get("notified_immediately", False)
         already_badge = (
             ' <span style="display:inline-block;padding:1px 6px;font-size:10px;'
@@ -167,10 +173,12 @@ def render_digest_email(
             '</tr>'
         )
 
-    total_files = sum(ev.get("files_changed", 0) for ev in events)
-    total_commits = sum(ev.get("commit_count", 1) for ev in events)
+    total_files = sum(ev.get("files_changed", 0) for ev in safe_events if isinstance(ev, dict))
+    total_commits = sum(ev.get("commit_count", 1) for ev in safe_events if isinstance(ev, dict))
     all_contributors: set[str] = set()
-    for ev in events:
+    for ev in safe_events:
+        if not isinstance(ev, dict):
+            continue
         for c in (ev.get("contributors") or []):
             all_contributors.add(c)
 
