@@ -59,3 +59,7 @@ Open a GitHub issue with:
 ## Security Issues
 
 Do **not** open public issues for security vulnerabilities. See [SECURITY.md](SECURITY.md) for responsible disclosure instructions.
+
+## AI-Assisted Development
+
+For the division of responsibility between the human maintainer and AI-assisted development tools, see [AI_DISCLOSURES.md](AI_DISCLOSURES.md).

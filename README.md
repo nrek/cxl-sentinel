@@ -364,6 +364,10 @@ cxl-sentinel/
 
 See [SECURITY.md](SECURITY.md). Tokens are SHA-256 hashed at rest. Agent runs as an unprivileged system user. HTTPS required in production. All input validated via Pydantic.
 
+## AI Disclosures
+
+Development responsibility and AI-assisted execution are documented in [AI_DISCLOSURES.md](AI_DISCLOSURES.md). Sentinel contains no AI model at runtime; the "agent" is a conventional system daemon.
+
 ## License
 
 [MIT](LICENSE)
